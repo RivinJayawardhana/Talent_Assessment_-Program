@@ -1,0 +1,11 @@
+# The Dockerfile installs the pipeline deps inline (no COPY), so the image needs
+# nothing from the build context — everything else arrives as a bind mount at run
+# time. Without this, `docker compose build` uploads lake/ (~1 GB) to the daemon.
+lake/
+logs/
+.git/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/

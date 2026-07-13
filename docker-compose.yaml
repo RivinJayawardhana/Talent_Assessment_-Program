@@ -1,0 +1,117 @@
+# Airflow 2.6 + Postgres, running the real pipeline against the real repo.
+#
+# No `version:` key -- Compose removed it, and v5 warns on it.
+#
+# Executor is LocalExecutor, not SequentialExecutor. With Postgres already
+# present, SequentialExecutor buys nothing and would run the dynamically-mapped
+# `per_scrape` group one city at a time -- which means `max_active_tis_per_dag=1`
+# on `load_facts` (there because DuckDB is single-writer) would never be
+# exercised. LocalExecutor actually tests that guard.
+#
+#   docker compose build
+#   docker compose up -d
+#   open http://localhost:8080          (airflow / airflow)
+
+name: inside-airbnb
+
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres:5432/airflow
+    # Note the DOUBLE underscore between section and key. `AIRFLOW__WEBSERVER_BASE_URL`
+    # -- one underscore -- is silently ignored: it parses as section `WEBSERVER_BASE_URL`
+    # with no key, so the webserver keeps its default and you get no error.
+    AIRFLOW__WEBSERVER__BASE_URL: http://localhost:8080
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-46BKJoQYlPPOexq0OhDZnIlNepKFf87WFwLbfzqDDho=}
+    # Airflow puts dags/ on sys.path, not the project root, so `import pipeline`
+    # would fail without this. PROJECT_ROOT in pipeline/config.py resolves to
+    # /opt/airflow, which is why the mounts below mirror the repo layout exactly.
+    PYTHONPATH: /opt/airflow
+    PIPELINE_CODE_VERSION: ${PIPELINE_CODE_VERSION:-docker-local}
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./pipeline:/opt/airflow/pipeline
+    - ./config:/opt/airflow/config
+    - ./data:/opt/airflow/data          # Albany's committed source drop
+    - ./lake:/opt/airflow/lake          # landing / raw / staged / downloads / ia.duckdb
+    - ./logs:/opt/airflow/logs
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    # postgres:16 because it is already on this machine. Airflow 2.6 predates
+    # Postgres 16 and lists 11-15 as supported; nothing in Airflow's schema uses
+    # anything 16 changed, and psycopg2 talks to it fine. If `airflow db init`
+    # ever errors on a catalog query, pin this back to postgres:15.
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db:/var/lib/postgresql/data
+    healthcheck:
+      # Without this, the webserver races the database on a cold start and
+      # crash-loops until Postgres finishes initialising.
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging:
+      options: {max-size: 10m, max-file: "3"}
+
+  # Runs once, exits 0. Both long-lived services wait on it, so the schema is
+  # migrated and the admin user exists before either tries to serve.
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db init
+        airflow users create \
+          --username airflow --password airflow \
+          --firstname Data --lastname Eng --role Admin \
+          --email data-eng@example.com || true
+    restart: on-failure
+
+  webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging:
+      options: {max-size: 10m, max-file: "3"}
+
+  scheduler:
+    <<: *airflow-common
+    command: scheduler
+    # Deliberately NOT `depends_on: webserver`. The scheduler needs the database
+    # and the DAG files; it has no dependency on the UI, and gating it behind a
+    # webserver healthcheck only delays every restart.
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    logging:
+      options: {max-size: 10m, max-file: "3"}
+
+volumes:
+  postgres-db:

@@ -1,0 +1,63 @@
+# ── Secrets (CRITICAL — never commit) ────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+.env.example
+
+
+# ── Generated data lake ──────────────────────────────────────────────────────
+# Roughly 1 GB, and every byte is reproducible from config/cities.yml — landing
+# and raw are content-addressed, and the download cache re-fetches on demand.
+lake/
+*.duckdb
+*.duckdb.wal
+*.db
+*.sqlite
+
+# ── Python ───────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg
+*.egg-info/
+.eggs/
+.venv/
+venv/
+ENV/
+env/
+
+# ── Testing / typing / coverage ──────────────────────────────────────────────
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ── Airflow (when AIRFLOW_HOME resolves to the project root) ──────────────────
+airflow.db
+airflow.cfg
+airflow-webserver.pid
+logs/
+standalone_admin_password.txt
+
+# ── ML / notebook artifacts ──────────────────────────────────────────────────
+*.pkl
+*.h5
+*.pt
+*.pth
+models/
+checkpoints/
+vectorstore/
+.ipynb_checkpoints/
+
+# ── Editor / OS / local agent state ──────────────────────────────────────────
+.claude/
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

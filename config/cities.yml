@@ -1,0 +1,27 @@
+
+
+pipeline:
+
+  landing_dir: "lake/landing"
+  raw_dir: "lake/raw"
+  staged_dir: "lake/staged"
+  download_dir: "lake/downloads"     # HTTP fetch cache, keyed (city, scrape_date)
+  warehouse_path: "lake/ia.duckdb"   # NOT warehouse.duckdb: the db alias would collide with the `warehouse` schema
+
+ 
+  approve_new_fingerprints: false
+
+
+  assert_dense_canonical_window: true
+  null_pct_drift_warn_pp: 20.0
+
+cities:
+  - slug: athens
+    name: Athens
+    region: Attica
+    country: Greece
+    currency: EUR
+    timezone: Europe/Athens
+    source_url: "https://data.insideairbnb.com/greece/attica/athens"
+    scrape_date: "2026-06-28"
+    expected_calendar_days: 365

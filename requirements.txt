@@ -1,0 +1,30 @@
+# Single dependency list for the whole project (Python 3.10+).
+#   pip install -r requirements.txt
+#
+# Covers the pipeline, the EDA/stats app, and the AI-analyst agent. The Airflow
+# Docker image installs ONLY the pipeline subset (see docker/Dockerfile) — the
+# agent's langchain stack needs pydantic 2, which conflicts with Airflow 2.6.
+
+# ── Pipeline (ETL: extract → DuckDB star schema) ─────────────────────────────
+polars>=1.0          # all CSV reads (never pandas — it coerces "N/A"/"None" to NaN)
+duckdb>=1.0          # warehouse + marts (shared by every layer below)
+pyarrow>=16.0        # Parquet in the raw/staged zones
+pyyaml>=6.0          # config/cities.yml
+rapidfuzz>=3.0       # fuzzy duplicate detection (pipeline/dupes.py)
+pytest>=8.0          # data-quality regression tests
+
+# ── EDA + statistical modelling (Streamlit app) ──────────────────────────────
+streamlit>=1.30
+plotly>=5.18
+pandas>=2.0
+numpy>=1.24
+scipy>=1.11          # t-tests, Mann-Whitney, ANOVA, bootstrap
+statsmodels>=0.14    # OLS, VIF, Bonferroni/FDR corrections
+anthropic>=0.69      # optional: the standalone eda/analyst variant
+
+# ── AI Analyst agent (chat_agent: Llama via Ollama/Groq) ─────────────────────
+langgraph>=0.2.0     # StateGraph orchestration
+langchain-core>=0.3.0
+langchain-openai>=0.2.0   # ChatOpenAI → Ollama / Groq (OpenAI-compatible)
+python-dotenv>=1.0.0
+loguru>=0.7.2
